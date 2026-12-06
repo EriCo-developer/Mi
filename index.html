@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Knock Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE  current Apple: Liquid Glass, refined for contrast (iOS 27 / macOS 27)
+   IDEA   the room is the content; controls float above it on glass
+   PICTURE full-bleed room plan on an ambient wallpaper that warms as lights turn on
+   COLOUR cool daylight wallpaper, white glass, system blue, lamp amber
+   TYPE   SF Pro (system) with Inter fallback; 13 / 17 / 21 / 28 / 44, about x1.618 apart
+   LAYOUT golden split: 377 px glass panel beside the plan; on phones the plan takes 61.8 %, the panel 38.2 % */
+:root{color-scheme:light dark;--warm:0;
+--base:light-dark(#e9eef5,#05070c);--ink:light-dark(#111114,#f5f5f7);--ink2:light-dark(#55565c,#a3a4aa);
+--glass:light-dark(rgba(255,255,255,.62),rgba(36,37,43,.62));--rim:light-dark(rgba(255,255,255,.85),rgba(255,255,255,.14));--spec:light-dark(rgba(255,255,255,.95),rgba(255,255,255,.2));
+--fill:light-dark(rgba(20,30,60,.06),rgba(255,255,255,.08));--line:light-dark(rgba(20,30,60,.1),rgba(255,255,255,.1));
+--slab:light-dark(rgba(255,255,255,.55),rgba(255,255,255,.06));--tile:light-dark(rgba(255,255,255,.9),rgba(70,72,80,.85));
+--blue:light-dark(#0a6cff,#3b91ff);--amber:#ffbf1a;--red:light-dark(#d70015,#ff6961);--green:#34c759;
+--sf:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Inter,system-ui,sans-serif;
+--sfd:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Inter,system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{color:var(--ink);font:17px/1.47 var(--sf);letter-spacing:-.022em;-webkit-font-smoothing:antialiased;overflow:hidden;
+background:radial-gradient(55% 60% at 8% 12%,light-dark(rgba(80,160,255,.42),rgba(40,90,200,.35)),transparent 70%),
+radial-gradient(45% 55% at 92% 8%,light-dark(rgba(110,220,215,.38),rgba(30,120,130,.28)),transparent 70%),
+radial-gradient(60% 60% at 80% 95%,rgba(255,180,60,calc(.1 + var(--warm)*.4)),transparent 70%),var(--base);transition:background .6s}
+button,input,select{font:inherit;color:inherit;letter-spacing:inherit}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 55%,transparent);outline-offset:2px}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(28px) saturate(180%);backdrop-filter:blur(28px) saturate(180%);border:1px solid var(--rim);box-shadow:inset 0 1px 0 var(--spec),0 13px 34px light-dark(rgba(20,40,90,.12),rgba(0,0,0,.45))}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{height:100%;display:grid;grid-template-columns:minmax(0,377px) minmax(0,1fr);gap:13px;padding:13px}
+.stage{position:relative;min-height:0;order:2}
+.stage svg{position:absolute;inset:0;width:100%;height:100%;user-select:none;-webkit-user-select:none}
+.stage.drag svg{touch-action:none}
+.panel{order:1;align-self:center;max-height:100%;border-radius:34px;padding:21px;display:flex;flex-direction:column;min-height:0;overflow:auto}
+@media(max-width:760px){
+  .app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,61.8fr) auto;padding:8px;gap:8px}
+  .stage{order:1}.panel{order:2;max-height:61.8vh;border-radius:34px}
+}
+.phead{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin-bottom:21px}
+.circ{width:44px;height:44px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;color:var(--ink);background:var(--fill)}
+.circ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.phead .circ[hidden]{display:grid;visibility:hidden}
+.dots{display:flex;gap:6px;padding:0 13px}
+.dots i{width:7px;height:7px;border-radius:4px;background:var(--line);transition:width .3s,background .3s}
+.dots i.on{width:21px;background:var(--ink)}
+.dots i.done{background:var(--ink2)}
+.gear{position:fixed;top:21px;right:21px;z-index:5}
+.gear[hidden]{display:none}
+.icon{width:89px;height:89px;margin:0 0 21px;display:block}
+h1{font:700 28px/1.12 var(--sfd);letter-spacing:-.018em;margin:0 0 8px;text-wrap:balance}
+h1.xl{font-size:44px;line-height:1.05;letter-spacing:-.025em}
+.sub{color:var(--ink2);margin:0 0 21px;text-wrap:pretty}
+.err{color:var(--red);font-size:15px;margin:-8px 0 21px}
+.group{background:var(--fill);border-radius:21px;margin-top:13px;overflow:hidden}
+.row{display:flex;align-items:center;gap:13px;min-height:50px;padding:3px 13px 3px 21px;position:relative;width:100%;border:0;background:none;text-align:left}
+.row+.row::before{content:"";position:absolute;top:0;left:21px;right:0;border-top:1px solid var(--line)}
+button.row{cursor:pointer}
+.row .v{margin-left:auto;color:var(--ink2);font-variant-numeric:tabular-nums}
+.row .ck{margin-left:auto;color:var(--blue);font-weight:600}
+.row.red{color:var(--red)}
+.row.blue{color:var(--blue)}
+.stp{margin-left:auto;display:inline-flex;align-items:center;gap:2px}
+.stp button{width:34px;height:34px;border-radius:50%;border:0;background:var(--tile);font-size:19px;line-height:1;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.num{width:2.6em;border:0;background:none;text-align:right;font-variant-numeric:tabular-nums;padding:0;-moz-appearance:textfield;font-size:17px;font-weight:600}
+.num::-webkit-inner-spin-button,.num::-webkit-outer-spin-button{-webkit-appearance:none}
+.unit{color:var(--ink2);margin-right:8px;font-size:15px}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.pill{min-height:44px;padding:0 21px;border-radius:22px;border:0;background:var(--fill);font-weight:600;font-size:15px;cursor:pointer}
+.pill.tint{color:var(--blue)}
+.cta{flex:none;margin-top:auto;height:50px;width:100%;border-radius:25px;border:0;color:#fff;font-weight:600;cursor:pointer;
+background:linear-gradient(180deg,color-mix(in srgb,var(--blue) 78%,#fff),var(--blue));box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(0,0,0,.12),0 8px 21px color-mix(in srgb,var(--blue) 30%,transparent)}
+.cta:disabled{background:var(--fill);color:var(--ink2);box-shadow:none;cursor:default}
+.cta[hidden]{display:none}
+.spacer{height:21px;flex:none}
+.res{font:700 28px/1.12 var(--sfd);letter-spacing:-.018em;margin:8px 0 2px}
+.cap{font-size:15px;color:var(--ink2);margin:0}
+.wait{color:var(--blue);font-size:15px;font-weight:500;margin:13px 0 0;min-height:22px}
+.lnk{min-height:44px;border:0;background:none;color:var(--blue);cursor:pointer;padding:0;font-weight:500}
+.strs{display:flex;gap:21px;margin-top:8px}
+.strs div{display:grid;gap:8px;font-size:13px;color:var(--ink2);font-weight:500}
+.strs div.on{color:var(--ink);font-weight:700}
+.strs p{display:flex;gap:5px;margin:0}
+.strs i{width:9px;height:9px;border-radius:50%;background:var(--line)}
+.strs i.f{background:var(--blue)}
+.meter{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:4px 0 8px}
+.meter i{display:block;height:100%;width:0;background:var(--blue);border-radius:3px;transition:width 60ms linear}
+/* plan */
+.slab{fill:var(--slab);stroke:var(--rim);stroke-width:1.5;filter:drop-shadow(0 21px 34px light-dark(rgba(20,50,110,.14),rgba(0,0,0,.5)))}
+.stage text{font:600 12px var(--sf);letter-spacing:-.01em;fill:var(--ink2)}
+.obj{cursor:pointer}
+.tile{fill:var(--tile);stroke:var(--rim);stroke-width:1;filter:drop-shadow(0 3px 6px light-dark(rgba(20,40,90,.16),rgba(0,0,0,.5)))}
+.gl{fill:none;stroke:var(--ink2);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.lit{fill:var(--amber);stroke:rgba(255,255,255,.7);stroke-width:1;filter:drop-shadow(0 0 13px rgba(255,190,30,.8))}
+.lit+.gl{stroke:#4a3500}
+.mict{fill:var(--ink);filter:drop-shadow(0 3px 6px rgba(0,0,0,.2))}
+.micg{fill:none;stroke:light-dark(#fff,#111);stroke-width:1.6;stroke-linecap:round}
+.selr{fill:none;stroke:var(--blue);stroke-width:2.5}
+.trk{fill:none;stroke:var(--line);stroke-width:3.5}
+.arc{fill:none;stroke:var(--blue);stroke-width:3.5;stroke-linecap:round;transition:stroke-dasharray .4s}
+.pulse{fill:none;stroke:var(--blue);stroke-width:2;transform-box:fill-box;transform-origin:center;animation:pl 1.6s ease-out infinite}
+@keyframes pl{from{transform:scale(1);opacity:.7}to{transform:scale(1.8);opacity:0}}
+.badge{fill:var(--blue)}
+.pr{fill:none;stroke:var(--blue);stroke-width:2.5}
+.kn{fill:var(--blue);stroke:#fff;stroke-width:2.5}
+.kn.far{fill:var(--tile);stroke:var(--blue);stroke-dasharray:3 2.5}
+.rip{fill:none;stroke:var(--blue);stroke-width:2;transform-box:fill-box;transform-origin:center;animation:rp 1s ease-out both}
+.rip.r2{animation-delay:.22s}
+.rip.loop{animation:rp 2.6s ease-out infinite}
+.rip.loop.r2{animation-delay:.3s}
+@keyframes rp{from{transform:scale(1);opacity:.8}to{transform:scale(5.5);opacity:0}}
+.trail{fill:var(--blue)}
+/* sheets */
+.scrim{position:fixed;inset:0;background:light-dark(rgba(10,20,40,.18),rgba(0,0,0,.4));display:grid;place-items:center;padding:13px;z-index:9;animation:fd .2s ease-out}
+.sheet{width:min(377px,100%);max-height:calc(100% - 26px);overflow:auto;border-radius:34px;padding:21px;animation:up .28s cubic-bezier(.2,.8,.2,1)}
+.sheet h2{font:700 21px/1.2 var(--sfd);letter-spacing:-.016em;margin:0 0 8px}
+.sheet .cta{margin-top:21px}
+.sheet input[type=text]{width:100%;border:0;background:none;font-size:17px;padding:0}
+.sheet input[type=range]{width:100%;accent-color:var(--blue)}
+.tg{appearance:none;-webkit-appearance:none;margin:0 0 0 auto;width:51px;height:31px;flex:none;border-radius:16px;background:var(--line);position:relative;cursor:pointer;transition:background .2s}
+.tg::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.2);transition:transform .2s}
+.tg:checked{background:var(--green)}
+.tg:checked::after{transform:translateX(20px)}
+@keyframes fd{from{opacity:0}}
+@keyframes up{from{transform:translateY(21px) scale(.98);opacity:0}}
+@media(max-width:760px){.scrim{place-items:end center;padding:8px}}
+</style>
+<div class="app">
+  <section class="stage" id="stage"><svg id="plan" role="img" aria-label="Room plan"></svg></section>
+  <aside class="panel glass" id="panel">
+    <div class="phead"><button class="circ" id="back" data-act="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5 7.5 12l7 7"/></svg></button><div class="dots" id="dots" aria-hidden="true"></div><span style="width:44px"></span></div>
+    <div id="view"></div>
+    <div class="spacer"></div>
+    <button class="cta" id="next" data-act="next">Continue</button>
+  </aside>
+</div>
+<button class="circ glass gear" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+<div id="sheet"></div>
+
+<script>
+/* Pure signal processing: no DOM, testable on its own */
+const DSP=(()=>{
+  function fft(re,im){
+    const n=re.length;
+    for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;
+      if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+    for(let len=2;len<=n;len<<=1){
+      const ang=-2*Math.PI/len,wr=Math.cos(ang),wi=Math.sin(ang),h=len>>1;
+      for(let i=0;i<n;i+=len){let cr=1,ci=0;
+        for(let j=0;j<h;j++){const a=i+j,b=a+h;
+          const tr=re[b]*cr-im[b]*ci,ti=re[b]*ci+im[b]*cr;
+          re[b]=re[a]-tr;im[b]=im[a]-ti;re[a]+=tr;im[a]+=ti;
+          const nc=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=nc}}}
+  }
+  const hc={};
+  const hann=n=>hc[n]||(hc[n]=Float64Array.from({length:n},(_,i)=>0.5-0.5*Math.cos(2*Math.PI*i/(n-1))));
+  const NB=24;
+  function bands(x,sr){
+    const n=x.length,w=hann(n),re=new Float64Array(n),im=new Float64Array(n);
+    for(let i=0;i<n;i++)re[i]=x[i]*w[i];
+    fft(re,im);
+    const df=sr/n,h=n>>1,f0=80,f1=Math.min(12000,sr*0.45),pw=new Float64Array(h),out=[];
+    let cn=0,cd=0;
+    for(let k=1;k<h;k++){pw[k]=re[k]*re[k]+im[k]*im[k];cn+=k*df*pw[k];cd+=pw[k]}
+    for(let b=0;b<NB;b++){
+      const lo=f0*Math.pow(f1/f0,b/NB),hi=f0*Math.pow(f1/f0,(b+1)/NB);let s=0,c=0;
+      for(let k=Math.ceil(lo/df);k<=Math.floor(hi/df)&&k<h;k++){s+=pw[k];c++}
+      if(!c){const k=Math.min(h-1,Math.max(1,Math.round(Math.sqrt(lo*hi)/df)));s=pw[k];c=1}
+      out.push(10*Math.log10(s/c+1e-14))}
+    return {b:out,cent:cd>0?cn/cd:1000};
+  }
+  /* time difference of arrival between a and b, in samples (GCC-PHAT) */
+  function gcc(a,b,maxLag){
+    const n=2048,ar=new Float64Array(n),ai=new Float64Array(n),br=new Float64Array(n),bi=new Float64Array(n),w=hann(a.length);
+    for(let i=0;i<a.length;i++){ar[i]=a[i]*w[i];br[i]=b[i]*w[i]}
+    fft(ar,ai);fft(br,bi);
+    for(let k=0;k<n;k++){const r=ar[k]*br[k]+ai[k]*bi[k],i=ai[k]*br[k]-ar[k]*bi[k],m=Math.hypot(r,i)+1e-12;ar[k]=r/m;ai[k]=-i/m}
+    fft(ar,ai);
+    const v=l=>ar[((l%n)+n)%n];let best=-Infinity,bl=0;
+    for(let l=-maxLag;l<=maxLag;l++){const y=v(l);if(y>best){best=y;bl=l}}
+    const y0=v(bl-1),y2=v(bl+1),den=y0-2*best+y2,off=den?0.5*(y0-y2)/den:0;
+    return bl+Math.max(-.5,Math.min(.5,off));
+  }
+  const avg=a=>a.reduce((s,v)=>s+v,0)/a.length;
+  /* get(c,start,n) returns n samples of channel c starting at absolute index start */
+  function features(get,on,sr,nch){
+    const nA=sr>60000?2048:1024,nB=2*nA,e=Math.round(sr*0.008);
+    const dcOf=c=>{const p=get(c,on-320,256);return avg(p)};
+    const take=(c,s,n,dc)=>{const x=get(c,s,n);for(let i=0;i<n;i++)x[i]-=dc;return x};
+    const d0=dcOf(0),xa=take(0,on-32,nA,d0),xb=take(0,on+nA/2,nB,d0);
+    const A=bands(xa,sr),B=bands(xb,sr),mA=avg(A.b),mB=avg(B.b);
+    const env=[];
+    for(let j=0;j<8;j++){const x=take(0,on+j*e,e,d0);let s=0;for(const v of x)s+=v*v;env.push(10*Math.log10(s/e+1e-14))}
+    const eMax=Math.max(...env);
+    let pk=0;for(const v of xa)pk=Math.max(pk,Math.abs(v));
+    let td=0,ild=0;
+    if(nch>1){
+      const ya=take(1,on-32,nA,dcOf(1));
+      td=gcc(xa,ya,Math.round(sr*0.0015))/sr*1e6;
+      let e0=0,e1=0;for(let i=0;i<nA;i++){e0+=xa[i]*xa[i];e1+=ya[i]*ya[i]}
+      ild=10*Math.log10((e0+1e-14)/(e1+1e-14));
+    }
+    const pdb=20*Math.log10(pk+1e-9);
+    return {f:[...A.b.map(v=>v-mA),...B.b.map(v=>v-mB),...env.map(v=>v-eMax),Math.log2(A.cent),mB-mA,pdb,td,ild],pk:pdb,td};
+  }
+  /* feature groups: [size, weight, minimum spread] */
+  const G=[[24,1,1],[24,1,1],[8,.7,1.5],[1,.3,.1],[1,.3,1],[1,.4,3],[1,1.2,15],[1,.6,.7]];
+  const WT=[],FL=[];G.forEach(([n,w,f])=>{for(let i=0;i<n;i++){WT.push(w/n);FL.push(f)}});
+  return {fft,bands,gcc,features,WT,FL,DIM:WT.length};
+})();
+</script>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const r2=v=>Math.round(v*100)/100;
+const pct=v=>Math.round(v*100)+'%';
+const KEY='knockmap.v1';
+const STEPS=['welcome','room','mic','calibrate','test'];
+const STR=['soft','med','hard'],STRL={soft:'Soft',med:'Medium',hard:'Firm'};
+const PER=3,GAP_MIN=100,GAP_MAX=800;
+const KIND={lamp:'Light',spot:'Knock Spot',mic:'Microphone'};
+const def=()=>({room:{w:4.6,d:3.6},objs:[
+  {id:'m1',type:'mic',name:'Microphone',x:2.3,y:1.9,z:.75},
+  {id:'l1',type:'lamp',name:'Floor Lamp',x:.4,y:.4,z:.3,on:false},
+  {id:'l2',type:'lamp',name:'Desk Lamp',x:4.2,y:.4,z:1,on:false},
+  {id:'l3',type:'lamp',name:'Bedside Lamp',x:.4,y:3.2,z:.6,on:false},
+  {id:'s1',type:'spot',name:'Door',x:4.6,y:2.9,z:1.1}],
+  samples:[],set:{sens:14,k:3,act:true},step:'welcome'});
+let S=null;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.room||!Array.isArray(S.objs))S=def();
+S.set=Object.assign(def().set,S.set||{});S.samples=Array.isArray(S.samples)?S.samples:[];
+if(!STEPS.includes(S.step))S.step=S.step==='layout'?'room':'welcome';
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const targets=()=>S.objs.filter(o=>o.type!=='mic');
+const byId=id=>S.objs.find(o=>o.id===id);
+let sel=null,drag=null,view={sc:1,ox:0,oy:0},M=null,last=null,shot=null,trail=[];
+let first=null,firstTimer=0,quietUntil=0,waitNote='',err='',sheet=null,teach=false,ro=null;
+const cal={tid:null,skip:new Set()};
+
+/* ---------- model: standardised k-nearest neighbours ---------- */
+function dist(a,b){let s=0;for(let d=0;d<DSP.DIM;d++){const z=(a[d]-b[d])/M.sd[d];s+=DSP.WT[d]*z*z}return Math.sqrt(s)}
+function classify(fs,skip){
+  if(!M)return null;skip=skip||new Set();
+  const res=[];
+  for(const t of targets()){
+    let sum=0,ok=true;
+    for(const f of fs){
+      const ds=[];M.X.forEach((s,i)=>{if(!skip.has(i)&&s.tid===t.id)ds.push(dist(f,s.f))});
+      if(!ds.length){ok=false;break}
+      ds.sort((a,b)=>a-b);const m=ds.slice(0,S.set.k);sum+=m.reduce((a,b)=>a+b,0)/m.length;
+    }
+    if(ok)res.push({t,d:sum/fs.length});
+  }
+  if(!res.length)return null;
+  res.sort((a,b)=>a.d-b.d);
+  const d0=res[0].d,tau=M.scale*.6;let Z=0;
+  res.forEach(r=>{r.p=Math.exp(-(r.d-d0)/tau);Z+=r.p});res.forEach(r=>r.p/=Z);
+  return {list:res,top:res[0],far:d0>M.scale*3};
+}
+function build(){
+  const ids=new Set(targets().map(t=>t.id));
+  const X=S.samples.filter(s=>ids.has(s.tid)&&Array.isArray(s.f)&&s.f.length===DSP.DIM);
+  if(X.length<2){M=null;return}
+  const mu=[],sd=[];
+  for(let d=0;d<DSP.DIM;d++){let m=0;for(const s of X)m+=s.f[d];m/=X.length;let v=0;for(const s of X)v+=(s.f[d]-m)**2;mu.push(m);sd.push(Math.max(Math.sqrt(v/X.length),DSP.FL[d]))}
+  M={X,mu,sd,scale:1,acc:null,per:{},cls:new Set(X.map(s=>s.tid)).size};
+  const gid=(s,i)=>s.g||'i'+i,nn=[];
+  X.forEach((s,i)=>{let b=Infinity;X.forEach((o,j)=>{if(gid(o,j)!==gid(s,i)&&o.tid===s.tid)b=Math.min(b,dist(s.f,o.f))});if(isFinite(b))nn.push(b)});
+  nn.sort((a,b)=>a-b);M.scale=nn.length?Math.max(nn[nn.length>>1],.05):1;
+  if(M.cls>=2){
+    let ok=0,n=0;const groups=new Map(),per={};
+    X.forEach((s,i)=>{const k=gid(s,i);if(!groups.has(k))groups.set(k,{tid:s.tid,idx:[]});groups.get(k).idx.push(i)});
+    groups.forEach(g=>{per[g.tid]=(per[g.tid]||0)+1});
+    groups.forEach(g=>{
+      if(per[g.tid]<2)return;
+      const r=classify(g.idx.map(i=>X[i].f),new Set(g.idx)),hit=!!r&&r.top.t.id===g.tid;
+      n++;ok+=hit;
+    });
+    M.acc=n?ok/n:null;
+  }
+}
+/* calibration progress: double knocks per light and strength */
+const nOf=(tid,str)=>{const g=new Set();let n=0;for(const s of S.samples)if(s.tid===tid&&s.str===str){if(s.g)g.add(s.g);else n+=.5}return g.size+Math.floor(n)};
+const curStr=tid=>STR.find(s=>nOf(tid,s)<PER);
+const done=tid=>!curStr(tid);
+const frac=tid=>STR.reduce((a,s)=>a+Math.min(PER,nOf(tid,s)),0)/(PER*3);
+function pickTarget(){const t=targets().find(o=>!done(o.id)&&!cal.skip.has(o.id));cal.tid=t?t.id:null}
+
+/* ---------- audio: capture and double-knock detection ---------- */
+const WK=`class P extends AudioWorkletProcessor{constructor(){super();this.b=null;this.n=0}
+flush(){if(this.n){this.port.postMessage(this.b.map(a=>a.slice(0,this.n)));this.n=0}}
+process(inp){const i=inp[0];if(!i||!i.length)return true;const ch=i.length,len=i[0].length;
+if(!this.b||this.b.length!==ch){this.b=Array.from({length:ch},()=>new Float32Array(1024));this.n=0}
+if(this.n+len>1024)this.flush();for(let c=0;c<ch;c++)this.b[c].set(i[c],this.n);this.n+=len;
+if(this.n>=1024)this.flush();return true}}
+registerProcessor('knock-tap',P);`;
+const A={on:false,ctx:null,stream:null,sr:48000,nch:1,ring:[],w:0,floor:3e-4,thr:0,lastT:-1e12,pend:null,hp:0,xp:0,hc:0,hpk:0,lvl:0,devs:[],dev:''};
+function ringGet(c,start,n){const r=A.ring[c],L=r.length,o=new Float32Array(n);for(let i=0;i<n;i++)o[i]=r[(((start+i)%L)+L)%L];return o}
+function micStop(){try{if(A.stream)A.stream.getTracks().forEach(t=>t.stop());if(A.ctx)A.ctx.close()}catch(e){}A.on=false;A.ctx=null;A.stream=null}
+async function micStart(devId){
+  micStop();err='';
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){err='This browser blocks the microphone here. Open the file in Chrome, Edge or Safari.';render();return}
+  try{
+    const audio={echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:{ideal:2}};
+    if(devId)audio.deviceId={exact:devId};
+    const st=await navigator.mediaDevices.getUserMedia({audio});
+    const ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+    await ctx.resume();
+    const tr=st.getAudioTracks()[0],ts=tr.getSettings?tr.getSettings():{};
+    first=null;quietUntil=0;clearTimeout(firstTimer);
+    Object.assign(A,{ctx,stream:st,sr:ctx.sampleRate,nch:clamp(ts.channelCount||1,1,2),w:0,pend:null,lastT:-1e12,floor:3e-4,hp:0,xp:0,hc:0,hpk:0,dev:ts.deviceId||''});
+    A.ring=Array.from({length:A.nch},()=>new Float32Array(Math.round(A.sr*2)));
+    const src=ctx.createMediaStreamSource(st),sink=ctx.createGain();sink.gain.value=0;sink.connect(ctx.destination);
+    let node;
+    try{
+      await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WK],{type:'application/javascript'})));
+      node=new AudioWorkletNode(ctx,'knock-tap',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:A.nch,channelCountMode:'explicit',channelInterpretation:'discrete'});
+      node.port.onmessage=e=>push(e.data);
+    }catch(e2){
+      node=ctx.createScriptProcessor(1024,A.nch,1);
+      node.onaudioprocess=e=>{const b=[];for(let c=0;c<A.nch;c++)b.push(new Float32Array(e.inputBuffer.getChannelData(c)));push(b)};
+    }
+    src.connect(node);node.connect(sink);A.on=true;
+    try{A.devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput')}catch(e3){A.devs=[]}
+  }catch(e){
+    err=e&&e.name==='NotAllowedError'?'Microphone access was denied. Allow it in the address bar, then try again.':'The microphone could not start.';
+  }
+  render();
+}
+function push(b){
+  if(!A.on)return;
+  const L=A.ring[0].length,n=b[0].length,a=Math.exp(-2*Math.PI*80/A.sr);
+  for(let c=0;c<A.nch;c++){const r=A.ring[c],x=b[c]||b[0];for(let i=0;i<n;i++)r[(A.w+i)%L]=x[i]}
+  const x=b[0];
+  for(let i=0;i<n;i++){const v=x[i];A.hp=a*(A.hp+v-A.xp);A.xp=v;const m=Math.abs(A.hp);if(m>A.hpk)A.hpk=m;if(++A.hc===64){hop(A.hpk,A.w+i-63);A.hc=0;A.hpk=0}}
+  A.w+=n;
+  if(A.pend&&A.w>=A.pend.need){const p=A.pend;A.pend=null;knock(p.on)}
+}
+function hop(pk,start){
+  A.lvl=Math.max(A.lvl,pk);
+  const thr=Math.max(A.floor*Math.pow(10,S.set.sens/20),.002);A.thr=thr;
+  const since=start-A.lastT;
+  if(!A.pend&&since>A.sr*.1&&pk>thr){
+    const r=A.ring[0],L=r.length,at=j=>r[((j%L)+L)%L];let base=0,on=start;
+    for(let j=start-320;j<start-64;j++)base+=at(j);base/=256;
+    for(let j=start-64;j<start+64;j++){if(Math.abs(at(j)-base)>.4*pk){on=j;break}}
+    const nA=A.sr>60000?2048:1024;
+    A.pend={on,need:on+Math.max(nA*2.5,8*Math.round(A.sr*.008))+64};A.lastT=start;
+  }else if(since>A.sr*.5&&!A.pend){
+    A.floor=pk<A.floor?A.floor*.8+pk*.2:A.floor*.999+pk*.001;A.floor=Math.max(A.floor,1e-5);
+  }
+}
+const live=()=>S.step==='calibrate'||S.step==='test';
+/* every command is a double knock: two knocks 0.1 to 0.8 s apart */
+function knock(on){
+  if(on<quietUntil)return;
+  const F=DSP.features(ringGet,on,A.sr,A.nch);F.on=on;
+  if(first){
+    const gap=(on-first.on)/A.sr*1000;clearTimeout(firstTimer);
+    if(gap>=GAP_MIN&&gap<=GAP_MAX){const a=first;first=null;quietUntil=on+Math.round(A.sr*.45);pair(a,F);return}
+  }
+  first=F;waitNote='';
+  firstTimer=setTimeout(()=>{first=null;waitNote='Knock twice.';if(live())status()},GAP_MAX+250);
+  if(live())status();
+}
+function pair(a,b){
+  const G={fs:[a.f,b.f],pk:Math.max(a.pk,b.pk),t:Date.now()};
+  G.res=M?classify(G.fs):null;last=G;waitNote='';
+  if(S.step==='calibrate'&&A.on&&cal.tid&&!done(cal.tid)){
+    addPair(cal.tid,curStr(cal.tid),G);
+    if(done(cal.tid))pickTarget();
+    render();
+  }else if(S.step==='test'&&G.res&&M&&M.cls>=2){act(G);render()}
+}
+function addPair(tid,str,G){
+  const g=Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  G.fs.forEach(f=>S.samples.push({tid,str,g,f:f.map(r2),pk:Math.round(G.pk)}));build();save();
+}
+function act(G){
+  const r=G.res,top=r.top;
+  const x=r.list.reduce((s,q)=>s+q.p*q.t.x,0),y=r.list.reduce((s,q)=>s+q.p*q.t.y,0);
+  if(shot)trail.push(shot);trail=trail.slice(-5);
+  shot={x,y,t:Date.now(),far:r.far};teach=false;
+  if(!r.far&&top.p>=.55&&S.set.act&&top.t.type==='lamp'){top.t.on=!top.t.on;save()}
+}
+function status(){const w=$('#wait');if(w)w.textContent=first?'One knock heard. Knock again.':waitNote}
+
+/* ---------- room plan ---------- */
+const bulb='<path class="gl" d="M-2.6 5.2h5.2M-1.8 7.6h3.6M-3.4 3c0-1.4-3.1-2.7-3.1-6.4a6.5 6.5 0 0 1 13 0c0 3.7-3.1 5-3.1 6.4z"/>';
+function glyph(o,W,res){
+  const x=view.ox+o.x*view.sc,y=view.oy+o.y*view.sc;let g='';
+  if(S.step==='test'&&res){const q=res.list.find(q=>q.t.id===o.id);if(q&&q.p>.15)g+=`<circle r="${(24+q.p*14).toFixed(1)}" class="pr" opacity="${(.2+q.p*.8).toFixed(2)}"/>`}
+  if(S.step==='calibrate'&&o.type!=='mic'&&cal.tid===o.id){const C=2*Math.PI*27,f=frac(o.id);
+    g+=`<circle r="27" class="trk"/><circle r="27" class="arc" transform="rotate(-90)" stroke-dasharray="${(f*C).toFixed(1)} ${C.toFixed(1)}"/>`;
+    if(A.on&&!done(o.id))g+=`<circle r="27" class="pulse"/>`}
+  if(S.step==='welcome'&&o.id===demoId)g+=`<circle r="20" class="rip loop"/><circle r="20" class="rip loop r2"/>`;
+  if(S.step==='room'&&sel===o.id)g+=`<circle r="26" class="selr"/>`;
+  if(o.type==='lamp'){
+    if(o.on)g+=`<circle r="89" fill="url(#glow)"/>`;
+    g+=`<circle r="20" class="${o.on?'lit':'tile'}"/>`+bulb;
+  }else if(o.type==='mic'){
+    g+=`<circle r="20" class="mict"/><rect x="-3" y="-8.5" width="6" height="10.5" rx="3" style="fill:light-dark(#fff,#111)"/><path class="micg" d="M-6.2-1.2a6.2 6.2 0 0 0 12.4 0M0 5v3.6"/>`;
+  }else g+=`<circle r="20" class="tile"/><circle r="6.5" class="gl"/><circle r="2" style="fill:var(--ink2)"/>`;
+  if(S.step==='calibrate'&&o.type!=='mic'&&done(o.id)&&cal.tid!==o.id)g+=`<g transform="translate(14 -14)"><circle r="8" class="badge"/><path d="M-3.4 0l2.2 2.3 4.3-4.6" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+  const ly=o.y>S.room.d-.5?-32:39,anc=x<70?'start':x>W-70?'end':'middle',lx=anc==='start'?-20:anc==='end'?20:0;
+  return `<g class="obj" data-id="${esc(o.id)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">${g}<text x="${lx}" y="${ly}" text-anchor="${anc}">${esc(o.name)}</text></g>`;
+}
+let demoId=null;
+function draw(){
+  const st=$('#stage'),svg=$('#plan');if(!st||!svg)return;
+  const W=st.clientWidth,H=st.clientHeight;if(!W||!H)return;
+  const pad=W<480?34:55,rw=S.room.w,rd=S.room.d;
+  const sc=Math.min((W-pad*2)/rw,(H-pad*2)/rd),ox=(W-rw*sc)/2,oy=(H-rd*sc)/2;view={sc,ox,oy};
+  const X=v=>(ox+v*sc).toFixed(1),Y=v=>(oy+v*sc).toFixed(1);
+  demoId=(targets().find(o=>o.type==='lamp')||{}).id;
+  let h=`<defs><radialGradient id="glow"><stop offset="0" stop-color="#ffbf1a" stop-opacity=".5"/><stop offset=".5" stop-color="#ffbf1a" stop-opacity=".15"/><stop offset="1" stop-color="#ffbf1a" stop-opacity="0"/></radialGradient></defs>`;
+  h+=`<rect class="slab" x="${X(0)}" y="${Y(0)}" width="${(rw*sc).toFixed(1)}" height="${(rd*sc).toFixed(1)}" rx="34"/>`;
+  const res=S.step==='test'&&last?last.res:null;
+  h+=S.objs.map(o=>glyph(o,W,res)).join('');
+  if(S.step==='test'){
+    trail.forEach((p,i)=>{h+=`<circle class="trail" cx="${X(p.x)}" cy="${Y(p.y)}" r="4" opacity="${(.12+.07*i).toFixed(2)}"/>`});
+    if(shot){const fresh=Date.now()-shot.t<1200;
+      h+=`<g transform="translate(${X(shot.x)} ${Y(shot.y)})">${fresh?'<circle r="8" class="rip"/><circle r="8" class="rip r2"/>':''}<circle r="8" class="kn${shot.far?' far':''}"/></g>`}
+  }
+  svg.innerHTML=h;
+}
+new ResizeObserver(()=>draw()).observe($('#stage'));
+
+/* ---------- screens (panel content) ---------- */
+const ICON=`<svg class="icon" viewBox="0 0 89 89"><defs><linearGradient id="ig" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6cc4ff"/><stop offset="1" stop-color="#0a5cff"/></linearGradient><linearGradient id="ih" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+<rect width="89" height="89" rx="21" fill="url(#ig)"/><rect x=".75" y=".75" width="87.5" height="87.5" rx="20.3" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.5"/>
+<circle cx="44.5" cy="46" r="29" fill="#fff" fill-opacity=".14" stroke="#fff" stroke-opacity=".5"/><circle cx="44.5" cy="46" r="18" fill="#fff" fill-opacity=".24" stroke="#fff" stroke-opacity=".7"/><circle cx="44.5" cy="46" r="8" fill="#fff"/>
+<rect width="89" height="44.5" rx="21" fill="url(#ih)" opacity=".6"/></svg>`;
+const head=(t,sub)=>`<h1>${t}</h1><p class="sub">${sub}</p>${err?`<p class="err">${esc(err)}</p>`:''}`;
+const allow=()=>`<div class="pills"><button class="pill tint" data-act="mic">Allow Microphone</button></div>`;
+const SCREEN={
+  welcome:()=>`${ICON}<h1 class="xl">Knock Map</h1><p class="sub">Knock twice on a wall, and the light beside it switches. One microphone hears the whole room.</p>${err?`<p class="err">${esc(err)}</p>`:''}`,
+  room:()=>{
+    const hasMic=S.objs.some(o=>o.type==='mic');
+    const dim=(k,l)=>`<div class="row">${l}<span class="stp"><button data-act="dim" data-k="${k}" data-d="-0.1" aria-label="Smaller">−</button><input class="num" id="r-${k}" type="number" step="0.1" min="1" max="30" value="${S.room[k]}" aria-label="${l} in metres"><span class="unit">m</span><button data-act="dim" data-k="${k}" data-d="0.1" aria-label="Larger">+</button></span></div>`;
+    return head('Your Room','Drag the microphone and lights into place. Tap one to rename it.')+
+      `<div class="group">${dim('w','Width')}${dim('d','Depth')}</div>
+       <div class="pills"><button class="pill tint" data-act="add" data-t="lamp">Add Light</button><button class="pill tint" data-act="add" data-t="spot">Add Spot</button>${hasMic?'':'<button class="pill tint" data-act="add" data-t="mic">Add Microphone</button>'}</div>`;
+  },
+  mic:()=>{
+    if(!A.on)return head('Microphone','Knock Map listens for knocks. Nothing is recorded or sent.')+allow();
+    const devs=A.devs.map((d,i)=>`<button class="row" data-act="dev" data-id="${esc(d.deviceId)}">${esc(d.label||'Microphone '+(i+1))}${d.deviceId===A.dev?'<span class="ck">✓</span>':''}</button>`).join('');
+    return head('Microphone','Knock on the desk. The bar should jump.')+`<div class="meter"><i id="lv"></i></div><p class="cap">${A.nch>1?'Stereo':'Mono'} · ${(A.sr/1000).toFixed(1)} kHz</p>`+(A.devs.length>1?`<div class="group">${devs}</div>`:'');
+  },
+  calibrate:()=>{
+    const t=cal.tid&&byId(cal.tid);
+    if(!A.on)return head('Teach Each Light','Turn on the microphone to begin.')+allow();
+    if(t&&!done(t.id)){
+      const cs=curStr(t.id);
+      return head('Teach Each Light',`Knock twice next to ${esc(t.name)}.`)+
+        `<div class="strs">${STR.map(s=>`<div class="${s===cs?'on':''}"><p>${Array.from({length:PER},(_,i)=>`<i class="${i<nOf(t.id,s)?'f':''}"></i>`).join('')}</p>${STRL[s]}</div>`).join('')}</div>
+         <p class="wait" id="wait" aria-live="polite"></p><button class="lnk" data-act="skip">Skip This Light</button>`;
+    }
+    if(t)return head('Teach Each Light',`${esc(t.name)} is learned.`)+`<div class="pills"><button class="pill tint" data-act="relearn" data-id="${esc(t.id)}">Relearn</button><button class="pill" data-act="resume">Done</button></div>`;
+    return head('Teach Each Light',M&&M.acc!=null?`Every light is learned. A quick self-test got ${pct(M.acc)} right.`:'Tap a light on the plan to teach it.')+`<p class="cap">Tap a light to relearn it.</p>`;
+  },
+  test:()=>{
+    if(!(M&&M.cls>=2))return head('Try It','Teach at least two lights first.');
+    if(!A.on)return head('Try It','Knock twice next to any light.')+allow();
+    if(last&&last.res&&shot){
+      const r=last.res;
+      return `<p class="cap">${r.far?'Not sure':'Heard a knock at'}</p><p class="res">${r.far?'Unknown Spot':esc(r.top.t.name)}</p><p class="cap">${r.far?'It sounded unlike anything learned.':pct(r.top.p)+' sure'}</p>
+        <p class="wait" id="wait" aria-live="polite"></p>
+        ${teach?`<p class="cap" style="margin-top:8px">Where did you knock?</p><div class="pills">${targets().map(o=>`<button class="pill" data-act="teach" data-id="${esc(o.id)}">${esc(o.name)}</button>`).join('')}</div>`:'<button class="lnk" data-act="wrong">Wrong Light?</button>'}`;
+    }
+    return head('Try It','Knock twice next to any light.')+`<p class="wait" id="wait" aria-live="polite"></p>`;
+  }
+};
+function render(){
+  const i=STEPS.indexOf(S.step);
+  $('#dots').innerHTML=STEPS.map((_,k)=>`<i class="${k===i?'on':k<i?'done':''}"></i>`).join('');
+  if(S.step==='calibrate'&&cal.tid&&!byId(cal.tid))cal.tid=null;
+  $('#view').innerHTML=SCREEN[S.step]();
+  status();
+  const back=$('#back'),next=$('#next');
+  back.hidden=i===0;next.hidden=S.step==='test';
+  next.textContent=S.step==='welcome'?'Get Started':'Continue';
+  next.disabled=(S.step==='mic'&&!A.on)||(S.step==='calibrate'&&!(M&&M.cls>=2));
+  $('#stage').classList.toggle('drag',S.step==='room');
+  $('.gear').hidden=S.step==='welcome';
+  const lamps=S.objs.filter(o=>o.type==='lamp');
+  document.documentElement.style.setProperty('--warm',lamps.length?(lamps.filter(o=>o.on).length/lamps.length).toFixed(2):0);
+  draw();renderSheet();
+}
+function go(s){
+  S.step=s;teach=false;err='';sel=null;
+  if(s==='calibrate'){cal.skip.clear();pickTarget()}
+  save();render();$('#panel').scrollTop=0;
+}
+
+/* ---------- sheets ---------- */
+function renderSheet(){
+  const el=$('#sheet');
+  if(!sheet){el.innerHTML='';return}
+  if(sheet.k==='edit'){
+    const o=byId(sheet.id);if(!o){sheet=null;el.innerHTML='';return}
+    el.innerHTML=`<div class="scrim" data-act="close"><div class="sheet glass" role="dialog" aria-label="Edit ${esc(o.name)}">
+      <h2>${esc(KIND[o.type])}</h2>
+      <div class="group"><label class="row"><input type="text" id="o-name" maxlength="40" value="${esc(o.name)}" aria-label="Name"></label></div>
+      <div class="group"><button class="row red" data-act="del" data-id="${esc(o.id)}">Remove ${esc(KIND[o.type])}</button></div>
+      <button class="cta" data-act="close">Done</button></div></div>`;
+  }else{
+    el.innerHTML=`<div class="scrim" data-act="close"><div class="sheet glass" role="dialog" aria-label="Settings">
+      <h2>Settings</h2>
+      <div class="group">
+        <label class="row">Switch Lights<input class="tg" type="checkbox" id="act"${S.set.act?' checked':''}></label>
+        <label class="row" style="display:grid;gap:2px;padding:8px 21px">Sensitivity<input type="range" id="sens" min="6" max="30" step="1" value="${36-S.set.sens}"></label>
+      </div>
+      <div class="group">
+        <button class="row blue" data-act="export">Export Calibration</button>
+        <label class="row blue" style="cursor:pointer">Import Calibration<input type="file" id="imp" accept="application/json,.json" hidden></label>
+        <button class="row red" data-act="reset">${sheet.sure?'Tap Again to Erase Everything':'Erase All Settings'}</button>
+      </div>
+      <button class="cta" data-act="close">Done</button></div></div>`;
+  }
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const a=b.dataset.act,id=b.dataset.id;
+  if(a==='close'&&b.classList.contains('scrim')&&e.target!==b)return;
+  if(a==='next'){go(STEPS[STEPS.indexOf(S.step)+1]);return}
+  if(a==='back'){go(STEPS[STEPS.indexOf(S.step)-1]);return}
+  if(a==='mic'){micStart();return}
+  if(a==='settings'){sheet={k:'set'};renderSheet();return}
+  if(a==='size'){sheet={k:'size'};renderSheet();return}
+  if(a==='close'){sheet=null;renderSheet();render();return}
+  if(a==='dim'){const k=b.dataset.k;setDim(k,S.room[k]+parseFloat(b.dataset.d));return}
+  if(a==='add'){const t=b.dataset.t,n=S.objs.filter(o=>o.type===t).length+1;
+    const o={id:t[0]+Date.now().toString(36),type:t,name:t==='mic'?'Microphone':(t==='lamp'?'Light ':'Spot ')+n,x:r2(S.room.w/2),y:r2(S.room.d/2),z:t==='mic'?.75:1};
+    if(t==='lamp')o.on=false;S.objs.push(o);sel=o.id;save();render();return}
+  if(a==='del'){S.objs=S.objs.filter(o=>o.id!==id);S.samples=S.samples.filter(s=>s.tid!==id);sel=null;sheet=null;build();save();render();return}
+  if(a==='dev'){micStart(id);return}
+  if(a==='skip'){cal.skip.add(cal.tid);pickTarget();render();return}
+  if(a==='relearn'){S.samples=S.samples.filter(s=>s.tid!==id);cal.tid=id;build();save();render();return}
+  if(a==='resume'){pickTarget();render();return}
+  if(a==='wrong'){teach=true;render();return}
+  if(a==='teach'){if(last&&last.fs){addPair(id,'med',last);last.res=classify(last.fs)}teach=false;render();return}
+  if(a==='export'){const u=URL.createObjectURL(new Blob([JSON.stringify({app:'knock-map',v:2,room:S.room,objs:S.objs,samples:S.samples,set:S.set})],{type:'application/json'}));const l=document.createElement('a');l.href=u;l.download='knock-map.json';document.body.appendChild(l);l.click();l.remove();return}
+  if(a==='reset'){if(!sheet.sure){sheet.sure=true;renderSheet();return}
+    S=def();sel=null;last=null;shot=null;trail=[];sheet=null;cal.tid=null;build();save();render();return}
+});
+function setDim(k,v){v=Math.round(clamp(v||1,1,30)*10)/10;S.room[k]=v;S.objs.forEach(o=>{o.x=Math.min(o.x,S.room.w);o.y=Math.min(o.y,S.room.d)});const inp=$('#r-'+k);if(inp&&document.activeElement!==inp)inp.value=v;const c=$('#size');if(c)c.textContent=`${S.room.w} × ${S.room.d} m`;save();draw()}
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='o-name'){const o=byId(sheet&&sheet.id);if(o){o.name=t.value.slice(0,40)||KIND[o.type];save();draw()}}
+  else if(t.id==='sens'){S.set.sens=36-(+t.value);save()}
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.id==='r-w'||t.id==='r-d'){setDim(t.id[2],parseFloat(t.value));t.value=S.room[t.id[2]]}
+  else if(t.id==='act'){S.set.act=t.checked;save()}
+  else if(t.id==='imp'){const f=t.files[0];if(!f)return;f.text().then(x=>{const d=JSON.parse(x);if(!d.room||!Array.isArray(d.objs))throw 0;
+    S={room:d.room,objs:d.objs,samples:Array.isArray(d.samples)?d.samples:[],set:Object.assign(def().set,d.set||{}),step:'calibrate'};sheet=null;build();go('calibrate')}).catch(()=>{err='That file is not a Knock Map export.';sheet=null;render()})}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet){sheet=null;render()}});
+/* map: drag in the room step, tap to edit or choose */
+document.addEventListener('pointerdown',e=>{
+  const svg=e.target.closest('#plan');if(!svg)return;
+  const g=e.target.closest('.obj');
+  if(!g){if(S.step==='room'&&sel){sel=null;draw()}return}
+  const o=byId(g.dataset.id);if(!o)return;
+  if(S.step==='room'){sel=o.id;drag={id:o.id,x:e.clientX,y:e.clientY,moved:false};svg.setPointerCapture(e.pointerId);draw();return}
+  if(S.step==='calibrate'&&o.type!=='mic'&&A.on){cal.tid=o.id;render();return}
+  if(S.step==='test'&&o.type==='lamp'){o.on=!o.on;save();draw()}
+});
+document.addEventListener('pointermove',e=>{
+  if(!drag)return;const o=byId(drag.id),svg=$('#plan');if(!o||!svg)return;
+  if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>4)drag.moved=true;
+  if(!drag.moved)return;
+  const r=svg.getBoundingClientRect();
+  o.x=clamp(Math.round((e.clientX-r.left-view.ox)/view.sc*20)/20,0,S.room.w);
+  o.y=clamp(Math.round((e.clientY-r.top-view.oy)/view.sc*20)/20,0,S.room.d);draw();
+});
+const endDrag=()=>{if(!drag)return;const d=drag;drag=null;save();if(!d.moved){sheet={k:'edit',id:d.id};renderSheet();const n=$('#o-name');if(n)n.focus()}};
+document.addEventListener('pointerup',endDrag);document.addEventListener('pointercancel',endDrag);
+
+/* level meter on the microphone screen */
+function tick(){const l=$('#lv');if(l&&A.on){l.style.width=clamp((20*Math.log10(A.lvl+1e-9)+70)/70*100,0,100)+'%';A.lvl*=.86}requestAnimationFrame(tick)}
+build();
+if(S.step==='calibrate')pickTarget();
+if(!window.isSecureContext)err='The microphone needs a secure page. Open this file directly in Chrome, Edge or Safari.';
+render();tick();
+}
+</script>
+</body>
+</html>
